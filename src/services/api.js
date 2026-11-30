@@ -262,11 +262,12 @@ export async function obtenerPortafolio(profesionalId) {
   return solicitarApi(`portafolio.php?profesional_id=${encodeURIComponent(profesionalId)}`);
 }
 
-export async function crearTrabajoPortafolio({ titulo, descripcion = "", fotos, descripciones = [] }) {
+export async function crearTrabajoPortafolio({ titulo, descripcion = "", declaracionTrabajoPropio = false, fotos, descripciones = [] }) {
   const formData = new FormData();
   formData.append("action", "create_work");
   formData.append("titulo", titulo);
   formData.append("descripcion", descripcion);
+  formData.append("declaracion_trabajo_propio", String(declaracionTrabajoPropio));
   Array.from(fotos || []).forEach((foto, index) => {
     formData.append("fotos[]", foto);
     formData.append("descripciones[]", (descripciones[index] ?? ""));
@@ -301,7 +302,7 @@ export async function actualizarTituloPortafolio(trabajoId, titulo) {
   });
 }
 
-export async function actualizarTrabajoPortafolio(trabajoId, { titulo, descripcion = "", fotos = [] }) {
+export async function actualizarTrabajoPortafolio(trabajoId, { titulo, descripcion = "", declaracionTrabajoPropio = false, fotos = [] }) {
   return solicitarApi("portafolio.php", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -310,6 +311,7 @@ export async function actualizarTrabajoPortafolio(trabajoId, { titulo, descripci
       trabajo_id: trabajoId,
       titulo,
       descripcion,
+      declaracion_trabajo_propio: declaracionTrabajoPropio,
       fotos: fotos.map((foto) => ({
         id: foto.id,
         descripcion: foto.descripcion ?? "",

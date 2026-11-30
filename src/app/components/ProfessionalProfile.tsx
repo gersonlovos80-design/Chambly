@@ -14,9 +14,7 @@ import {
   obtenerDisponibilidadProfesional,
   guardarDisponibilidadProfesional,
   obtenerEstadoTalento,
-  subirFotoPerfilProfesional,
-  obtenerHorario,
-  guardarHorario
+  subirFotoPerfilProfesional
 } from '../../services/api';
 
 interface ProfessionalProfileProps {
@@ -44,6 +42,7 @@ interface PortfolioWork {
   id: number | string;
   titulo: string;
   descripcion?: string;
+  declaracion_trabajo_propio?: boolean;
   fotos: PortfolioPhoto[];
 }
 
@@ -56,6 +55,7 @@ interface NewWorkPhoto {
 interface WorkEditDraft {
   titulo: string;
   descripcion: string;
+  declaraTrabajoPropio: boolean;
   fotoDescripciones: Record<string, string>;
 }
 
@@ -150,6 +150,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
   const [showNewWorkForm, setShowNewWorkForm] = useState(false);
   const [newWorkTitle, setNewWorkTitle] = useState('');
   const [newWorkDescription, setNewWorkDescription] = useState('');
+  const [newWorkDeclaration, setNewWorkDeclaration] = useState(false);
   const [newWorkPhotos, setNewWorkPhotos] = useState<NewWorkPhoto[]>([]);
   const [newWorkError, setNewWorkError] = useState('');
   const [editingWorkId, setEditingWorkId] = useState<string | number | null>(null);
@@ -401,6 +402,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     newWorkPhotos.forEach((photo) => URL.revokeObjectURL(photo.preview));
     setNewWorkTitle('');
     setNewWorkDescription('');
+    setNewWorkDeclaration(false);
     setNewWorkPhotos([]);
     setNewWorkError('');
     setShowNewWorkForm(false);
@@ -448,6 +450,10 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       setNewWorkError('El título del trabajo es obligatorio.');
       return;
     }
+    if (!newWorkDeclaration) {
+      setNewWorkError('Confirma que las fotos muestran trabajos realizados por ti.');
+      return;
+    }
     if (newWorkPhotos.length < MIN_FOTOS_TRABAJO) {
       setNewWorkError('Debes agregar al menos 3 fotos para guardar este trabajo.');
       return;
@@ -462,6 +468,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       const result = await crearTrabajoPortafolio({
         titulo,
         descripcion: newWorkDescription,
+        declaracionTrabajoPropio: newWorkDeclaration,
         fotos: newWorkPhotos.map((photo) => photo.file),
         descripciones: newWorkPhotos.map((photo) => photo.descripcion || '')
       });
@@ -487,7 +494,12 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     });
     setWorkEditDrafts((prev) => ({
       ...prev,
-      [String(work.id)]: { titulo: work.titulo || '', descripcion: work.descripcion || '', fotoDescripciones }
+      [String(work.id)]: {
+        titulo: work.titulo || '',
+        descripcion: work.descripcion || '',
+        declaraTrabajoPropio: Boolean(work.declaracion_trabajo_propio),
+        fotoDescripciones
+      }
     }));
     setEditingWorkId(work.id);
     setPortfolioActionError('');
@@ -507,7 +519,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     const key = String(workId);
     setWorkEditDrafts((prev) => ({
       ...prev,
-      [key]: { ...(prev[key] || { titulo: '', descripcion: '', fotoDescripciones: {} }), titulo }
+      [key]: { ...(prev[key] || { titulo: '', descripcion: '', declaraTrabajoPropio: false, fotoDescripciones: {} }), titulo }
     }));
   };
 
@@ -515,14 +527,22 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     const key = String(workId);
     setWorkEditDrafts((prev) => ({
       ...prev,
-      [key]: { ...(prev[key] || { titulo: '', descripcion: '', fotoDescripciones: {} }), descripcion }
+      [key]: { ...(prev[key] || { titulo: '', descripcion: '', declaraTrabajoPropio: false, fotoDescripciones: {} }), descripcion }
+    }));
+  };
+
+  const updateWorkDraftDeclaration = (workId: string | number, declaraTrabajoPropio: boolean) => {
+    const key = String(workId);
+    setWorkEditDrafts((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || { titulo: '', descripcion: '', declaraTrabajoPropio: false, fotoDescripciones: {} }), declaraTrabajoPropio }
     }));
   };
 
   const updateWorkDraftPhotoDescription = (workId: string | number, fotoId: string | number, descripcion: string) => {
     const key = String(workId);
     setWorkEditDrafts((prev) => {
-      const draft = prev[key] || { titulo: '', descripcion: '', fotoDescripciones: {} };
+      const draft = prev[key] || { titulo: '', descripcion: '', declaraTrabajoPropio: false, fotoDescripciones: {} };
       return {
         ...prev,
         [key]: {
@@ -548,6 +568,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       const result = await actualizarTrabajoPortafolio(work.id, {
         titulo,
         descripcion: draft.descripcion,
+        declaracionTrabajoPropio: draft.declaraTrabajoPropio,
         fotos: (work.fotos || []).map((foto) => ({
           id: foto.id,
           descripcion: draft.fotoDescripciones[String(foto.id)] ?? foto.descripcion ?? ''
@@ -1007,6 +1028,15 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
                   />
                   <p className="mt-1 text-xs text-gray-500">{newWorkDescription.trim().length}/2000 caracteres; mínimo 20 para el Boost.</p>
                 </div>
+                <label className="flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={newWorkDeclaration}
+                    onChange={(event) => setNewWorkDeclaration(event.target.checked)}
+                    className="mt-0.5 accent-[#685AA1]"
+                  />
+                  <span>Declaro que las fotos muestran trabajos realizados por mí.</span>
+                </label>
                 <div>
                   <label className="block text-sm font-medium text-[#1D1D1B] mb-2">Fotos del trabajo (JPG o PNG, mínimo 3)</label>
                   <input
@@ -1144,6 +1174,15 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
                               className="w-full max-w-xl px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1]"
                             />
                             <p className="mt-1 text-xs text-gray-500">{draft.descripcion.trim().length}/2000 caracteres; mínimo 20 para el Boost.</p>
+                            <label className="mt-3 flex items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 text-sm text-gray-700">
+                              <input
+                                type="checkbox"
+                                checked={draft.declaraTrabajoPropio}
+                                onChange={(event) => updateWorkDraftDeclaration(work.id, event.target.checked)}
+                                className="mt-0.5 accent-[#685AA1]"
+                              />
+                              <span>Declaro que las fotos muestran trabajos realizados por mí.</span>
+                            </label>
                           </div>
                         ) : (
                           <>
@@ -1426,50 +1465,18 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
           setScheduleError('');
           try {
             const result = await guardarDisponibilidadProfesional({
-            days: newSchedule.days,
-            hours: newSchedule.hours,
-          });
-
-          const usuarioId = userData?.id ?? userData?.usuario_id;
-          if (usuarioId) {
-            const partesHora = newSchedule.hours.split(/\s*-\s*|\s+a\s+/i);
-            const horaInicio = (partesHora[0] || newSchedule.hours).trim();
-            const horaFin = (partesHora[1] || "").trim();
-
-            await guardarHorario({
-              usuario_id: usuarioId,
-              dias: newSchedule.days.trim(),
-              hora_inicio: horaInicio,
-              hora_fin: horaFin,
+              days: newSchedule.days,
+              hours: newSchedule.hours,
             });
+
+            setSchedule(newSchedule);
+            setScheduleConfigured(Boolean(result.disponibilidad));
+            await refreshTalentStatus();
+          } catch (error) {
+            setScheduleError(error instanceof Error ? error.message : 'No se pudo guardar el horario.');
+            throw error;
           }
-
-          setSchedule(newSchedule);
-          setScheduleConfigured(Boolean(result.disponibilidad));
-          await refreshTalentStatus();
-        } catch (error) {
-          setScheduleError(error instanceof Error ? error.message : 'No se pudo guardar el horario.');
-          throw error;
-        }
-        useEffect(() => {
-          const usuarioId = userData?.id ?? userData?.usuario_id;
-          if (!usuarioId) return;
-
-          obtenerHorario(usuarioId)
-            .then((data) => {
-              if (data?.schedule) {
-                const { dias, hora_inicio, hora_fin } = data.schedule;
-                const hoursFormateado = hora_fin ? `${hora_inicio} - ${hora_fin}` : hora_inicio;
-                setSchedule({
-                  days: dias || "Lunes a Sábado",
-                  hours: hoursFormateado || "08:00 AM - 05:00 PM",
-                });
-                setScheduleConfigured(true);
-              }
-            })
-            .catch((err) => console.error("Error cargando horario del perfil:", err));
-        }, [userData?.id, userData?.usuario_id]);
-      }}
+        }}
       />
     </div>
   );
