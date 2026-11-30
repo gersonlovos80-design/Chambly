@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export interface WorkSchedule {
   days: string;
   hours: string;
+  isOffline?: boolean;
+  statusText?: string;
 }
 
 interface ScheduleModalProps {
@@ -11,7 +13,7 @@ interface ScheduleModalProps {
   professionalName?: string;
   schedule?: WorkSchedule;
   canEdit?: boolean;
-  onSave?: (newSchedule: WorkSchedule) => void;
+  onSave?: (newSchedule: WorkSchedule) => void | Promise<void>;
 }
 
 const DEFAULT_SCHEDULE: WorkSchedule = {
@@ -30,16 +32,38 @@ export function ScheduleModal({
   const [days, setDays] = useState(schedule.days);
   const [hours, setHours] = useState(schedule.hours);
   const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setDays(schedule?.days ?? DEFAULT_SCHEDULE.days);
+    setHours(schedule?.hours ?? DEFAULT_SCHEDULE.hours);
+    setError("");
+    setEditing(false);
+  }, [schedule, isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSave = (e: React.FormEvent) => {
+  const estadoTexto =
+    schedule.statusText ??
+    (schedule.isOffline ? "Está fuera de línea" : "Disponible");
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSave?.({
-      days: days.trim() || DEFAULT_SCHEDULE.days,
-      hours: hours.trim() || DEFAULT_SCHEDULE.hours,
-    });
-    setEditing(false);
+    setError("");
+    if (!days.trim() || !hours.trim()) {
+      setError("Completa los días y el horario antes de guardar.");
+      return;
+    }
+    try {
+      await onSave?.({ days: days.trim(), hours: hours.trim() });
+      setEditing(false);
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "No se pudo guardar el horario."
+      );
+    }
   };
 
   return (
@@ -66,14 +90,34 @@ export function ScheduleModal({
 
         {!editing ? (
           <div className="space-y-3 text-sm">
+            {!canEdit && (
+              <div
+                className={`rounded-lg px-3 py-2 text-xs font-medium ${
+                  schedule.isOffline
+                    ? "bg-red-50 text-red-700 border border-red-200"
+                    : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                }`}
+              >
+                {estadoTexto}
+              </div>
+            )}
+
             <div className="rounded-lg bg-amber-50 p-3 space-y-1">
-              <p className="text-xs font-medium text-amber-800">Días de trabajo</p>
-              <p className="font-medium text-gray-900">{schedule.days}</p>
+              <p className="text-xs font-medium text-amber-800">
+                Días de trabajo
+              </p>
+              <p className="font-medium text-gray-900">
+                {schedule.days || "No configurado"}
+              </p>
             </div>
 
             <div className="rounded-lg bg-amber-50 p-3 space-y-1">
-              <p className="text-xs font-medium text-amber-800">Horas de atención</p>
-              <p className="font-medium text-gray-900">{schedule.hours}</p>
+              <p className="text-xs font-medium text-amber-800">
+                Horas de atención
+              </p>
+              <p className="font-medium text-gray-900">
+                {schedule.hours || "No configurado"}
+              </p>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -83,6 +127,7 @@ export function ScheduleModal({
                   onClick={() => {
                     setDays(schedule.days);
                     setHours(schedule.hours);
+                    setError("");
                     setEditing(true);
                   }}
                   className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium hover:bg-gray-50"
@@ -113,6 +158,15 @@ export function ScheduleModal({
                 className="w-full rounded-lg border px-3 py-2 text-sm"
               />
             </div>
+
+            {error && (
+              <p
+                role="alert"
+                className="rounded-lg bg-red-50 p-3 text-sm text-red-700"
+              >
+                {error}
+              </p>
+            )}
 
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">

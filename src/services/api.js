@@ -57,6 +57,36 @@ export async function obtenerPerfilesRol() {
   return result;
 }
 
+export async function actualizarPerfilProfesional(payload) {
+  return solicitarApi("role_profile.php", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "update-professional", ...payload }),
+  });
+}
+
+export async function obtenerDisponibilidadProfesional() {
+  return solicitarApi("disponibilidad.php");
+}
+
+export async function guardarDisponibilidadProfesional(schedule) {
+  return solicitarApi("disponibilidad.php", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(schedule),
+  });
+}
+
+export async function obtenerEstadoTalento() {
+  return solicitarApi("talento_boost.php");
+}
+
+export async function subirFotoPerfilProfesional(file) {
+  const formData = new FormData();
+  formData.append("foto", file);
+  return solicitarApiMultipart("foto_perfil.php", formData);
+}
+
 async function solicitarApi(ruta, options = {}) {
   const response = await fetch(`${API_URL}/${ruta}`, {
     credentials: "include",
@@ -232,10 +262,11 @@ export async function obtenerPortafolio(profesionalId) {
   return solicitarApi(`portafolio.php?profesional_id=${encodeURIComponent(profesionalId)}`);
 }
 
-export async function crearTrabajoPortafolio({ titulo, fotos, descripciones = [] }) {
+export async function crearTrabajoPortafolio({ titulo, descripcion = "", fotos, descripciones = [] }) {
   const formData = new FormData();
   formData.append("action", "create_work");
   formData.append("titulo", titulo);
+  formData.append("descripcion", descripcion);
   Array.from(fotos || []).forEach((foto, index) => {
     formData.append("fotos[]", foto);
     formData.append("descripciones[]", (descripciones[index] ?? ""));
@@ -270,7 +301,7 @@ export async function actualizarTituloPortafolio(trabajoId, titulo) {
   });
 }
 
-export async function actualizarTrabajoPortafolio(trabajoId, { titulo, fotos = [] }) {
+export async function actualizarTrabajoPortafolio(trabajoId, { titulo, descripcion = "", fotos = [] }) {
   return solicitarApi("portafolio.php", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -278,6 +309,7 @@ export async function actualizarTrabajoPortafolio(trabajoId, { titulo, fotos = [
       action: "update_work",
       trabajo_id: trabajoId,
       titulo,
+      descripcion,
       fotos: fotos.map((foto) => ({
         id: foto.id,
         descripcion: foto.descripcion ?? "",
@@ -303,4 +335,22 @@ export async function eliminarTrabajoPortafolio(trabajoId) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "delete_work", trabajo_id: trabajoId }),
   });
+}
+
+export async function obtenerHorario(usuarioId) {
+  const response = await fetch(`${API_URL}/horario.php?usuario_id=${usuarioId}`, {
+    method: "GET",
+    credentials: "include",
+  });
+  return await response.json();
+}
+
+export async function guardarHorario(payload) {
+  const response = await fetch(`${API_URL}/horario.php`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return await response.json();
 }

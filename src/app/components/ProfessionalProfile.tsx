@@ -9,7 +9,14 @@ import {
   agregarFotosPortafolio,
   eliminarFotoPortafolio,
   actualizarTrabajoPortafolio,
-  reemplazarFotoPortafolio
+  reemplazarFotoPortafolio,
+  actualizarPerfilProfesional,
+  obtenerDisponibilidadProfesional,
+  guardarDisponibilidadProfesional,
+  obtenerEstadoTalento,
+  subirFotoPerfilProfesional,
+  obtenerHorario,
+  guardarHorario
 } from '../../services/api';
 
 interface ProfessionalProfileProps {
@@ -36,6 +43,7 @@ interface PortfolioPhoto {
 interface PortfolioWork {
   id: number | string;
   titulo: string;
+  descripcion?: string;
   fotos: PortfolioPhoto[];
 }
 
@@ -47,6 +55,7 @@ interface NewWorkPhoto {
 
 interface WorkEditDraft {
   titulo: string;
+  descripcion: string;
   fotoDescripciones: Record<string, string>;
 }
 
@@ -100,15 +109,18 @@ function obtenerIdProfesionalPortafolio(userData: any): string {
 
 export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn = isOwnProfile, clientData, selectedCategory, onViewReviews, sentRequests = [], onSendRequest, onRequireLogin }: ProfessionalProfileProps) {
   const [profilePhoto, setProfilePhoto] = useState<string>(userData.photo || '');
+  const [uploadingProfilePhoto, setUploadingProfilePhoto] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const profilePhotoInputRef = useRef<HTMLInputElement | null>(null);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [openSchedule, setOpenSchedule] = useState(false);
-  const [schedule, setSchedule] = useState<WorkSchedule>(() => {
-    const saved = localStorage.getItem('chambly_my_schedule');
-    return saved
-      ? JSON.parse(saved)
-      : { days: 'lunes a sábado', hours: '08:00 AM - 05:00 PM' };
-  });
+  const [schedule, setSchedule] = useState<WorkSchedule>({ days: '', hours: '' });
+  const [scheduleConfigured, setScheduleConfigured] = useState(false);
+  const [scheduleError, setScheduleError] = useState('');
+  const [talentStatus, setTalentStatus] = useState<any>(null);
+  const [talentStatusError, setTalentStatusError] = useState('');
 
   const [editedData, setEditedData] = useState({
     name: userData.name || '',
@@ -117,6 +129,8 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     email: userData.email || '',
     address: userData.address || '',
     departamento: userData.departamento || '',
+    municipio: userData.municipio || '',
+    biografia: userData.biografia || '',
     yearsExperience: userData.yearsExperience || '',
     categories: userData.categories || [],
     preferredPaymentMethods: userData.preferredPaymentMethods || []
@@ -135,6 +149,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
   const [savingWorkId, setSavingWorkId] = useState<string | number | null>(null);
   const [showNewWorkForm, setShowNewWorkForm] = useState(false);
   const [newWorkTitle, setNewWorkTitle] = useState('');
+  const [newWorkDescription, setNewWorkDescription] = useState('');
   const [newWorkPhotos, setNewWorkPhotos] = useState<NewWorkPhoto[]>([]);
   const [newWorkError, setNewWorkError] = useState('');
   const [editingWorkId, setEditingWorkId] = useState<string | number | null>(null);
@@ -153,12 +168,48 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       email: userData.email || '',
       address: userData.address || '',
       departamento: userData.departamento || '',
+      municipio: userData.municipio || '',
+      biografia: userData.biografia || '',
       yearsExperience: userData.yearsExperience || '',
       categories: userData.categories || [],
       preferredPaymentMethods: userData.preferredPaymentMethods || []
     });
     setProfilePhoto(userData.photo || '');
   }, [userData]);
+
+  const refreshTalentStatus = async () => {
+    if (!isOwnProfile) return;
+    try {
+      const result = await obtenerEstadoTalento();
+      setTalentStatus(result.talento);
+      setTalentStatusError('');
+    } catch (error) {
+      console.error('No se pudo cargar el estado de Talento Nuevo:', error);
+      setTalentStatusError(error instanceof Error ? error.message : 'No se pudo consultar la elegibilidad.');
+    }
+  };
+
+  useEffect(() => {
+    if (!isOwnProfile) return;
+    let cancelled = false;
+    obtenerDisponibilidadProfesional()
+      .then((result) => {
+        if (cancelled) return;
+        const savedSchedule = result.disponibilidad;
+        setSchedule(savedSchedule
+          ? { days: savedSchedule.dias, hours: savedSchedule.horas }
+          : { days: '', hours: '' });
+        setScheduleConfigured(Boolean(savedSchedule));
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          console.error('No se pudo cargar la disponibilidad:', error);
+          setScheduleError(error instanceof Error ? error.message : 'No se pudo cargar el horario.');
+        }
+      });
+    void refreshTalentStatus();
+    return () => { cancelled = true; };
+  }, [isOwnProfile, portfolioOwnerId]);
 
   useEffect(() => {
     return () => {
@@ -249,7 +300,34 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
   }, [carousel]);
 
   const handlePhotoUpload = () => {
-    alert('Función de carga de foto de perfil - En desarrollo');
+    profilePhotoInputRef.current?.click();
+  };
+
+  const handleProfilePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!archivoImagenValido(file)) {
+      setProfileError('Solo se permiten imágenes JPG o PNG.');
+      return;
+    }
+
+    setUploadingProfilePhoto(true);
+    setProfileError('');
+    try {
+      const result = await subirFotoPerfilProfesional(file);
+      setProfilePhoto(result.foto);
+      userData.photo = result.foto;
+      if (userData.profiles?.professional) {
+        userData.profiles.professional.photo = result.foto;
+      }
+      await refreshTalentStatus();
+    } catch (error) {
+      console.error('No se pudo actualizar la foto de perfil:', error);
+      setProfileError(error instanceof Error ? error.message : 'No se pudo actualizar la foto de perfil.');
+    } finally {
+      setUploadingProfilePhoto(false);
+    }
   };
 
   const handleCategoryToggle = (category: string) => {
@@ -270,7 +348,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     }));
   };
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     if (!editedData.name || !editedData.lastName) {
       alert('Por favor completa el nombre y apellido');
       return;
@@ -283,9 +361,23 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       alert('Debes seleccionar al menos un método de pago');
       return;
     }
-    alert('Perfil actualizado exitosamente');
-    setIsEditing(false);
-    Object.assign(userData, editedData);
+    setSavingProfile(true);
+    setProfileError('');
+    try {
+      const result = await actualizarPerfilProfesional(editedData);
+      Object.assign(userData, editedData);
+      if (userData.profiles?.professional) {
+        Object.assign(userData.profiles.professional, editedData);
+      }
+      setIsEditing(false);
+      await refreshTalentStatus();
+      alert(result.mensaje || 'Perfil profesional actualizado.');
+    } catch (error) {
+      console.error('No se pudo guardar el perfil profesional:', error);
+      setProfileError(error instanceof Error ? error.message : 'No se pudo guardar el perfil profesional.');
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const handleCancelEdit = () => {
@@ -296,6 +388,8 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       email: userData.email || '',
       address: userData.address || '',
       departamento: userData.departamento || '',
+      municipio: userData.municipio || '',
+      biografia: userData.biografia || '',
       yearsExperience: userData.yearsExperience || '',
       categories: userData.categories || [],
       preferredPaymentMethods: userData.preferredPaymentMethods || []
@@ -306,6 +400,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
   const resetNewWorkForm = () => {
     newWorkPhotos.forEach((photo) => URL.revokeObjectURL(photo.preview));
     setNewWorkTitle('');
+    setNewWorkDescription('');
     setNewWorkPhotos([]);
     setNewWorkError('');
     setShowNewWorkForm(false);
@@ -366,6 +461,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     try {
       const result = await crearTrabajoPortafolio({
         titulo,
+        descripcion: newWorkDescription,
         fotos: newWorkPhotos.map((photo) => photo.file),
         descripciones: newWorkPhotos.map((photo) => photo.descripcion || '')
       });
@@ -375,6 +471,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
         applyPortfolioResult(refreshed);
       }
       setPortfolioMessage(result.mensaje || 'Trabajo guardado en tu portafolio.');
+      await refreshTalentStatus();
       resetNewWorkForm();
     } catch (error) {
       setNewWorkError(error instanceof Error ? error.message : 'No se pudo guardar el trabajo.');
@@ -390,7 +487,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     });
     setWorkEditDrafts((prev) => ({
       ...prev,
-      [String(work.id)]: { titulo: work.titulo || '', fotoDescripciones }
+      [String(work.id)]: { titulo: work.titulo || '', descripcion: work.descripcion || '', fotoDescripciones }
     }));
     setEditingWorkId(work.id);
     setPortfolioActionError('');
@@ -410,14 +507,22 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     const key = String(workId);
     setWorkEditDrafts((prev) => ({
       ...prev,
-      [key]: { ...(prev[key] || { titulo: '', fotoDescripciones: {} }), titulo }
+      [key]: { ...(prev[key] || { titulo: '', descripcion: '', fotoDescripciones: {} }), titulo }
+    }));
+  };
+
+  const updateWorkDraftDescription = (workId: string | number, descripcion: string) => {
+    const key = String(workId);
+    setWorkEditDrafts((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || { titulo: '', descripcion: '', fotoDescripciones: {} }), descripcion }
     }));
   };
 
   const updateWorkDraftPhotoDescription = (workId: string | number, fotoId: string | number, descripcion: string) => {
     const key = String(workId);
     setWorkEditDrafts((prev) => {
-      const draft = prev[key] || { titulo: '', fotoDescripciones: {} };
+      const draft = prev[key] || { titulo: '', descripcion: '', fotoDescripciones: {} };
       return {
         ...prev,
         [key]: {
@@ -442,6 +547,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
     try {
       const result = await actualizarTrabajoPortafolio(work.id, {
         titulo,
+        descripcion: draft.descripcion,
         fotos: (work.fotos || []).map((foto) => ({
           id: foto.id,
           descripcion: draft.fotoDescripciones[String(foto.id)] ?? foto.descripcion ?? ''
@@ -450,6 +556,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       applyPortfolioResult(result);
       setPortfolioMessage(result.mensaje || 'Trabajo actualizado.');
       closeWorkEditor(work.id);
+      await refreshTalentStatus();
     } catch (error) {
       setPortfolioActionError(error instanceof Error ? error.message : 'No se pudo actualizar el trabajo.');
     } finally {
@@ -490,6 +597,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
         }
       }
       setPortfolioMessage(result.mensaje || 'Fotos agregadas al trabajo.');
+      await refreshTalentStatus();
     } catch (error) {
       setPortfolioActionError(error instanceof Error ? error.message : 'No se pudieron agregar las fotos.');
     } finally {
@@ -514,6 +622,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       const result = await reemplazarFotoPortafolio(foto.id, file, descripcion);
       applyPortfolioResult(result);
       setPortfolioMessage(result.mensaje || 'Foto reemplazada correctamente.');
+      await refreshTalentStatus();
     } catch (error) {
       setPortfolioActionError(error instanceof Error ? error.message : 'No se pudo reemplazar la foto.');
     } finally {
@@ -534,6 +643,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
       const result = await eliminarFotoPortafolio(photoId);
       applyPortfolioResult(result);
       setPortfolioMessage(result.mensaje || 'Foto eliminada.');
+      await refreshTalentStatus();
     } catch (error) {
       setPortfolioActionError(error instanceof Error ? error.message : 'No se pudo eliminar la foto.');
     } finally {
@@ -572,7 +682,7 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
                   onClick={() => setOpenSchedule(true)}
                   className="rounded-lg border border-amber-500 px-3 py-1.5 text-xs font-medium text-amber-700 bg-white hover:bg-amber-50"
                 >
-                  ver/editar horario
+                  {scheduleConfigured ? 'ver/editar horario' : 'configurar horario'}
                 </button>
               </div>
             )}
@@ -581,17 +691,19 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
               <div className="flex gap-2">
                 <button
                   onClick={handleCancelEdit}
+                  disabled={savingProfile}
                   className="flex items-center gap-2 px-4 py-2 bg-gray-200 text-gray-700 font-medium rounded-lg hover:bg-gray-300 transition-colors"
                 >
                   <X size={18} />
                   Cancelar
                 </button>
                 <button
-                  onClick={handleSaveProfile}
+                  onClick={() => void handleSaveProfile()}
+                  disabled={savingProfile}
                   className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 transition-colors"
                 >
-                  <Save size={18} />
-                  Guardar cambios
+                  {savingProfile ? <Loader2 size={18} className="animate-spin" /> : <Save size={18} />}
+                  {savingProfile ? 'Guardando...' : 'Guardar cambios'}
                 </button>
               </div>
             )}
@@ -603,6 +715,15 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
         <div className="bg-white rounded-xl shadow-sm p-8 mb-6">
           <div className="flex flex-col items-center">
             <div className="relative mb-4">
+              {isOwnProfile && (
+                <input
+                  ref={profilePhotoInputRef}
+                  type="file"
+                  accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                  onChange={handleProfilePhotoChange}
+                  className="hidden"
+                />
+              )}
               {profilePhoto ? (
                 <ImageWithFallback
                   src={profilePhoto}
@@ -619,9 +740,11 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
               {isOwnProfile && (
                 <button
                   onClick={handlePhotoUpload}
-                  className="absolute bottom-0 right-0 p-2 bg-[#FFC900] text-[#1D1D1B] rounded-full hover:bg-[#e6b500] transition-colors"
+                  disabled={uploadingProfilePhoto}
+                  className="absolute bottom-0 right-0 p-2 bg-[#FFC900] text-[#1D1D1B] rounded-full hover:bg-[#e6b500] transition-colors disabled:opacity-60"
+                  aria-label={uploadingProfilePhoto ? 'Subiendo foto' : 'Cambiar foto de perfil'}
                 >
-                  <Camera size={18} />
+                  {uploadingProfilePhoto ? <Loader2 size={18} className="animate-spin" /> : <Camera size={18} />}
                 </button>
               )}
             </div>
@@ -655,8 +778,59 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
           </div>
         </div>
 
+        {isOwnProfile && (
+          <div className="mb-6 rounded-xl border border-[#D3CFED] bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-medium text-[#1D1D1B]">Talento Nuevo</h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  El Boost se activa por 14 días al cumplir todos los requisitos y no tener solicitudes aceptadas ni trabajos completados.
+                </p>
+              </div>
+              {talentStatus && (
+                <span className={`rounded-full px-3 py-1 text-sm font-medium ${
+                  talentStatus.estado === 'activo'
+                    ? 'bg-green-100 text-green-800'
+                    : talentStatus.estado === 'pausado'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-gray-100 text-gray-700'
+                }`}>
+                  {talentStatus.estado === 'activo' ? 'Boost activo' : talentStatus.estado === 'pausado' ? 'Boost pausado' : talentStatus.estado === 'vencido' ? 'Boost vencido' : 'Aún no activado'}
+                </span>
+              )}
+            </div>
+            {talentStatusError && <p role="alert" className="mt-3 text-sm text-red-700">{talentStatusError}</p>}
+            {scheduleError && <p role="alert" className="mt-3 text-sm text-red-700">{scheduleError}</p>}
+            {talentStatus?.vence_en && (
+              <p className="mt-3 text-sm text-gray-600">
+                Vence: {new Date(`${String(talentStatus.vence_en).replace(' ', 'T')}Z`).toLocaleString('es-SV')}
+              </p>
+            )}
+            {talentStatus?.requisitos && (
+              <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+                {[
+                  ['perfil', 'Perfil completo (foto, bio, oficio, ubicación y teléfono)'],
+                  ['portafolio', 'Portafolio con trabajos y mínimo 3 fotos por trabajo'],
+                  ['descripcion_trabajos', 'Descripción de al menos 20 caracteres por trabajo'],
+                  ['verificado', 'Cuenta aprobada por administración'],
+                  ['horario', 'Horario válido guardado'],
+                  ['sin_contactos', 'Sin solicitudes aceptadas ni trabajos completados']
+                ].map(([key, label]) => {
+                  const completed = Boolean(talentStatus.requisitos[key]);
+                  return (
+                    <li key={key} className={completed ? 'text-green-700' : 'text-gray-600'}>
+                      {completed ? '✓' : '○'} {label}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+
         <div className="bg-white rounded-xl shadow-sm p-8 mb-6">
           <h2 className="text-2xl mb-6">Información profesional</h2>
+          {profileError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{profileError}</p>}
           <div className="space-y-6">
             {isEditing && isOwnProfile && (
               <div className="space-y-4 p-4 bg-[#FAF8F5] rounded-lg mb-6">
@@ -689,6 +863,15 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
                     <option value="">Selecciona departamento</option>
                     {departamentos.map(dept => (<option key={dept} value={dept}>{dept}</option>))}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#1D1D1B] mb-2">Municipio</label>
+                  <input type="text" maxLength={80} value={editedData.municipio} onChange={(e) => setEditedData(prev => ({ ...prev, municipio: e.target.value }))} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1]" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#1D1D1B] mb-2">Biografía (mínimo 20 caracteres para Talento Nuevo)</label>
+                  <textarea rows={4} maxLength={1000} value={editedData.biografia} onChange={(e) => setEditedData(prev => ({ ...prev, biografia: e.target.value }))} className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1]" />
+                  <p className="mt-1 text-xs text-gray-500">{editedData.biografia.trim().length}/1000 caracteres</p>
                 </div>
               </div>
             )}
@@ -811,6 +994,18 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
                     placeholder="Ej: Remodelación de cocina"
                     className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1] bg-white"
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-[#1D1D1B] mb-2">Descripción del trabajo (20 caracteres para Talento Nuevo)</label>
+                  <textarea
+                    rows={3}
+                    maxLength={2000}
+                    value={newWorkDescription}
+                    onChange={(e) => setNewWorkDescription(e.target.value)}
+                    placeholder="Explica qué trabajo realizaste y qué hiciste."
+                    className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1] bg-white"
+                  />
+                  <p className="mt-1 text-xs text-gray-500">{newWorkDescription.trim().length}/2000 caracteres; mínimo 20 para el Boost.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-[#1D1D1B] mb-2">Fotos del trabajo (JPG o PNG, mínimo 3)</label>
@@ -939,9 +1134,22 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
                               onChange={(e) => updateWorkDraftTitle(work.id, e.target.value)}
                               className="w-full max-w-xl px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1]"
                             />
+                            <label className="mt-3 block text-sm font-medium text-[#1D1D1B] mb-2">Descripción del trabajo (mínimo 20 caracteres para Talento Nuevo)</label>
+                            <textarea
+                              rows={3}
+                              maxLength={2000}
+                              value={draft.descripcion}
+                              onChange={(e) => updateWorkDraftDescription(work.id, e.target.value)}
+                              placeholder="Explica qué trabajo realizaste y qué hiciste."
+                              className="w-full max-w-xl px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#685AA1]"
+                            />
+                            <p className="mt-1 text-xs text-gray-500">{draft.descripcion.trim().length}/2000 caracteres; mínimo 20 para el Boost.</p>
                           </div>
                         ) : (
-                          <h3 className="text-xl font-medium text-[#1D1D1B]">{work.titulo}</h3>
+                          <>
+                            <h3 className="text-xl font-medium text-[#1D1D1B]">{work.titulo}</h3>
+                            {work.descripcion && <p className="mt-2 text-sm text-gray-700">{work.descripcion}</p>}
+                          </>
                         )}
                         <p className="text-sm text-gray-500 mt-1">{fotoCount} foto(s)</p>
                       </div>
@@ -1214,14 +1422,54 @@ export function ProfessionalProfile({ userData, onBack, isOwnProfile, isLoggedIn
         professionalName={userData?.name || userData?.nombre || 'yo tu'}
         schedule={schedule}
         canEdit={true}
-        onSave={(newSchedule) => {
+        onSave={async (newSchedule) => {
+          setScheduleError('');
+          try {
+            const result = await guardarDisponibilidadProfesional({
+            days: newSchedule.days,
+            hours: newSchedule.hours,
+          });
+
+          const usuarioId = userData?.id ?? userData?.usuario_id;
+          if (usuarioId) {
+            const partesHora = newSchedule.hours.split(/\s*-\s*|\s+a\s+/i);
+            const horaInicio = (partesHora[0] || newSchedule.hours).trim();
+            const horaFin = (partesHora[1] || "").trim();
+
+            await guardarHorario({
+              usuario_id: usuarioId,
+              dias: newSchedule.days.trim(),
+              hora_inicio: horaInicio,
+              hora_fin: horaFin,
+            });
+          }
+
           setSchedule(newSchedule);
-          localStorage.setItem('chambly_my_schedule', JSON.stringify(newSchedule));
-          const proName = userData?.name || userData?.nombre || 'yo tu';
-          const savedSchedules = JSON.parse(localStorage.getItem('chambly_schedules') || '{}');
-          savedSchedules[proName] = newSchedule;
-          localStorage.setItem('chambly_schedules', JSON.stringify(savedSchedules));
-        }}
+          setScheduleConfigured(Boolean(result.disponibilidad));
+          await refreshTalentStatus();
+        } catch (error) {
+          setScheduleError(error instanceof Error ? error.message : 'No se pudo guardar el horario.');
+          throw error;
+        }
+        useEffect(() => {
+          const usuarioId = userData?.id ?? userData?.usuario_id;
+          if (!usuarioId) return;
+
+          obtenerHorario(usuarioId)
+            .then((data) => {
+              if (data?.schedule) {
+                const { dias, hora_inicio, hora_fin } = data.schedule;
+                const hoursFormateado = hora_fin ? `${hora_inicio} - ${hora_fin}` : hora_inicio;
+                setSchedule({
+                  days: dias || "Lunes a Sábado",
+                  hours: hoursFormateado || "08:00 AM - 05:00 PM",
+                });
+                setScheduleConfigured(true);
+              }
+            })
+            .catch((err) => console.error("Error cargando horario del perfil:", err));
+        }, [userData?.id, userData?.usuario_id]);
+      }}
       />
     </div>
   );

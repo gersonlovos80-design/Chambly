@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Star, MapPin, Filter, CreditCard, Banknote } from 'lucide-react';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { obtenerProfesionales } from '../../services/api';
+import { obtenerProfesionales, obtenerHorario } from '../../services/api';
 import { ScheduleModal, WorkSchedule } from './ScheduleModal';
+
 
 interface ProfessionalBrowserProps {
   category: string;
@@ -28,6 +29,77 @@ const getCategoryColor = (category: string): string => {
     'Ensamblaje de Muebles': 'bg-[#E8EAF6] text-[#1D1D1B]'
   };
   return colors[category] || 'bg-[#D3CFED] text-[#685AA1]';
+};
+const estaFueraDeLinea = (diasTexto?: string, horaInicio?: string, horaFin?: string): boolean => {
+  if (!diasTexto || !horaInicio || !horaFin) return false;
+
+  const ahora = new Date();
+  const diaActual = ahora.getDay(); // 0 = Dom, 1 = Lun ... 6 = Sab
+  const mapaDias: Record<string, number> = {
+    domingo: 0, dom: 0,
+    lunes: 1, lun: 1,
+    martes: 2, mar: 2,
+    miercoles: 3, miércoles: 3, mie: 3, mié: 3,
+    jueves: 4, jue: 4,
+    viernes: 5, vie: 5,
+    sabado: 6, sábado: 6, sab: 6, sáb: 6,
+  };
+
+  const normalizar = (s: string) =>
+    s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+  const limpio = normalizar(diasTexto);
+  const diasSeleccionados = new Set<number>();
+
+  limpio.split(",").forEach((parte) => {
+    const tokens = parte.trim().split(/\s+a\s+|\s*-\s*/);
+    if (tokens.length === 2 && mapaDias[tokens[0]] !== undefined && mapaDias[tokens[1]] !== undefined) {
+      let inicio = mapaDias[tokens[0]];
+      const fin = mapaDias[tokens[1]];
+      while (true) {
+        diasSeleccionados.add(inicio);
+        if (inicio === fin) break;
+        inicio = (inicio + 1) % 7;
+      }
+    } else {
+      Object.entries(mapaDias).forEach(([clave, num]) => {
+        if (parte.includes(clave)) diasSeleccionados.add(num);
+      });
+    }
+  });
+
+  if (diasSeleccionados.size > 0 && !diasSeleccionados.has(diaActual)) {
+    return true;
+  }
+
+  const aMinutos = (horaStr: string): number | null => {
+    const match12 = horaStr.trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)$/i);
+    if (match12) {
+      let h = parseInt(match12[1], 10);
+      const m = parseInt(match12[2], 10);
+      const periodo = match12[3].toLowerCase();
+      if (periodo === "pm" && h < 12) h += 12;
+      if (periodo === "am" && h === 12) h = 0;
+      return h * 60 + m;
+    }
+    const match24 = horaStr.trim().match(/^(\d{1,2}):(\d{2})/);
+    if (match24) {
+      return parseInt(match24[1], 10) * 60 + parseInt(match24[2], 10);
+    }
+    return null;
+  };
+
+  const minInicio = aMinutos(horaInicio);
+  const minFin = aMinutos(horaFin);
+  if (minInicio === null || minFin === null) return false;
+
+  const minActual = ahora.getHours() * 60 + ahora.getMinutes();
+
+  if (minInicio <= minFin) {
+    return minActual < minInicio || minActual > minFin;
+  }
+  // Rango que cruza medianoche (ej. 20:00 a 04:00)
+  return minActual < minInicio && minActual > minFin;
 };
 
 const mockProfessionals = [
@@ -304,6 +376,11 @@ export function ProfessionalBrowser({ category, onBack, onViewProfile }: Profess
                         <h3 className="text-2xl font-medium text-[#1D1D1B]">
                           {professional.name} {professional.lastName}
                         </h3>
+                        {professional.talentoNuevo && (
+                          <span className="mt-1 inline-flex rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-800">
+                            Talento Nuevo
+                          </span>
+                        )}
                         <div className="flex items-center gap-2 text-gray-600 mt-1">
                           <MapPin size={16} />
                           <span className="text-sm">{[professional.municipio, professional.departamento].filter(Boolean).join(', ')}</span>
@@ -361,20 +438,40 @@ export function ProfessionalBrowser({ category, onBack, onViewProfile }: Profess
                     <div className="flex flex-col items-end gap-2">
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           const proName = professional.name || professional.nombre || "Profesional";
-                          const saved = JSON.parse(localStorage.getItem("chambre_schedules") || "{}");
+                          const usuarioId = professional.id ?? professional.usuario_id;
 
                           setSelectedProName(proName);
-                          setSelectedSchedule(
-                            saved[proName] || 
-                              professional.schedule || {
-                                days: "Lunes a Sabado",
-                                hours: "08:00 AM - 05:00 PM",
-                              }                            
-                          );
-                          setOpenSchedule(true);
-                        }}
+
+                          let dias = professional.schedule?.days || "Lunes a Sábado";
+                          let horaInicio = "08:00";
+                          let horaFin = "17:00";
+
+                          if (usuarioId) {
+                            try {
+                              const data = await obtenerHorario(usuarioId);
+                              if (data?.schedule) {
+                                dias = data.schedule.dias || dias;
+                                horaInicio = data.schedule.hora_inicio || horaInicio;
+                                horaFin = data.schedule.hora_fin || horaFin;
+                             }
+                           } catch (err) {
+                             console.error("Error al obtener horario:", err);
+                           }
+                         }
+                         const fueraDeLinea = estaFueraDeLinea(dias, horaInicio, horaFin);
+
+                         setSelectedSchedule({
+                           days: dias,
+                           hours: `${horaInicio} - ${horaFin}`,
+                           isOffline: fueraDeLinea,
+                           statusText: fueraDeLinea ? "Está fuera de línea" : "Disponible",
+                         } as any);
+
+                         setOpenSchedule(true);
+
+                       }}
                         className="rounded-lg border border-amber-500 px-3 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50"
                       >
                         Ver horario de atención

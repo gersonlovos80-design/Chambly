@@ -15,6 +15,7 @@ export function AdminDashboard({ userData, onLogout }: AdminDashboardProps) {
     const [procesandoDecision, setProcesandoDecision] = useState(false);
     const [pendientes, setPendientes] = useState<any[]>([]);
     const [usuarios, setUsuarios] = useState<any[]>([]);
+    const [talentoBoosts, setTalentoBoosts] = useState<any[]>([]);
     const [stats, setStats] = useState({ clientes: 0, profesionales: 0, pendientes: 0 });
     const [mostrarCrearAdmin, setMostrarCrearAdmin] = useState(false);
     const [nuevoAdmin, setNuevoAdmin] = useState({
@@ -46,6 +47,7 @@ export function AdminDashboard({ userData, onLogout }: AdminDashboardProps) {
             }
             setPendientes(data.pendientes || []);
             setUsuarios(data.usuarios || []);
+            setTalentoBoosts(data.talento_boosts_activos || []);
             setStats(data.stats || { clientes: 0, profesionales: 0, pendientes: 0 });
         } catch (error) {
             console.error(error);
@@ -197,6 +199,26 @@ export function AdminDashboard({ userData, onLogout }: AdminDashboardProps) {
                         </div>
                     </button>
                 </div>
+                <section className="bg-zinc-900 border border-zinc-700 rounded-xl p-6">
+                    <h2 className="text-xl font-semibold mb-4 text-amber-400">Boost activos · Talento Nuevo</h2>
+                    {talentoBoosts.length === 0 ? (
+                        <p className="text-zinc-400">No hay profesionales con Boost activo.</p>
+                    ) : (
+                        <div className="space-y-3">
+                            {talentoBoosts.map((boost) => (
+                                <div key={boost.id} className="flex flex-col justify-between gap-2 rounded-lg border border-zinc-700 bg-black p-4 sm:flex-row sm:items-center">
+                                    <div>
+                                        <p className="font-semibold">{boost.nombre} {boost.apellido}</p>
+                                        <p className="text-sm text-zinc-400">{[boost.municipio, boost.departamento].filter(Boolean).join(', ')}</p>
+                                    </div>
+                                    <p className="text-sm text-amber-300">
+                                        Vence: {new Date(`${String(boost.vence_en).replace(' ', 'T')}Z`).toLocaleString('es-SV')}
+                                    </p>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </section>
                 {mostrarPendientes && (
                     <section className="bg-zinc-900 border border-zinc-700 rounded-xl p-6">
                         <h2 className="text-xl font-semibold mb-4 text-red-500">Profesionales Pendientes de Aprobación</h2>
