@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Login } from './components/Login';
 import { Register } from './components/Register';
+import { Welcome } from './components/Welcome';
 import { ClientDashboard } from './components/ClientDashboard';
 import { ProfessionalDashboard } from './components/ProfessionalDashboard';
 import { ProfessionalProfile } from './components/ProfessionalProfile';
@@ -43,7 +44,7 @@ import { ProfessionalProfileRegistration } from './components/ProfessionalProfil
 import { ClientProfileRegistration } from './components/ClientProfileRegistration';
 
 export type UserMode = 'client' | 'professional' | 'admin';
-export type Screen = 'login' | 'register' | 'client-dashboard' | 'professional-dashboard' | 'profile' | 'notifications' | 'help' | 'browse-professionals' | 'view-professional' | 'view-client' | 'request-details' | 'reviews' | 'client-reviews' | 'active-jobs' | 'payment-history' | 'payment-methods' | 'professional-register' | 'client-register' | 'admin-dashboard';
+export type Screen = 'welcome' | 'login' | 'register' | 'client-dashboard' | 'professional-dashboard' | 'profile' | 'notifications' | 'help' | 'browse-professionals' | 'view-professional' | 'view-client' | 'request-details' | 'reviews' | 'client-reviews' | 'active-jobs' | 'payment-history' | 'payment-methods' | 'professional-register' | 'client-register' | 'admin-dashboard';
 
 function mapConversations(conversations: any[], notifications: any[]) {
   const unreadRequestIds = new Set(
@@ -84,9 +85,12 @@ function userDataForMode(account: any, mode: Exclude<UserMode, 'admin'>) {
 }
 
 export default function App() {
-  const [currentScreen, setCurrentScreen] = useState<Screen>('login');
+  const [currentScreen, setCurrentScreen] = useState<Screen>('welcome');
   const [userData, setUserData] = useState<any>(null);
   const [userType, setUserType] = useState<'client' | 'professional' | 'admin' | null>(null);
+  const [registrationUserType, setRegistrationUserType] = useState<'client' | 'professional'>('client');
+  const [sessionRestoreComplete, setSessionRestoreComplete] = useState(false);
+  const [pendingWelcomeLogin, setPendingWelcomeLogin] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [selectedProfessional, setSelectedProfessional] = useState<any>(null);
   const [professionalReviews, setProfessionalReviews] = useState<any>(null);
@@ -114,64 +118,76 @@ export default function App() {
     const storedUserType = localStorage.getItem('userType');
     let cancelled = false;
 
-
-    if (storedUser) {
-      const restoreSession = async () => {
-        try {
-          const savedUser = JSON.parse(storedUser);
-          const isAdmin = savedUser.rol === 'admin';
-          const account = isAdmin ? savedUser : (await obtenerPerfilesRol()).usuario;
-          const professionalIsApproved =
-            account.profiles?.professional?.estado === 'activo' &&
-            account.profiles.professional.activo;
-          const hasClientProfile = Boolean(account.profiles?.client);
-
-          const mode: UserMode = isAdmin
-            ? 'admin'
-            : storedUserType === 'professional' && professionalIsApproved
-              ? 'professional'
-              : hasClientProfile
-                ? 'client'
-                : professionalIsApproved
-                  ? 'professional'
-                  : 'client';
-
-          if (!isAdmin && !hasClientProfile && !professionalIsApproved) {
-            throw new Error('La cuenta no tiene un perfil aprobado para iniciar sesión');
-          }
-
-          const activeUser = mode === 'admin' ? account : userDataForMode(account, mode);
-          if (cancelled) return;
-          setUserData(activeUser);
-          setRoleHistory(account.roleHistory || []);
-          setUserType(mode);
-          localStorage.setItem('userType', mode);
-          localStorage.setItem('user', JSON.stringify(activeUser));
-          setCurrentScreen(mode === 'admin'
-            ? 'admin-dashboard'
-            : mode === 'professional'
-              ? 'professional-dashboard'
-              : 'client-dashboard');
-          if (mode !== 'admin') {
-            triggerToast(`Estás en el modo ${mode === 'professional' ? 'Profesional' : 'Cliente'}`);
-          }
-        } catch (error) {
-          console.error('No se pudo restaurar la sesión:', error);
-          if (cancelled) return;
-          localStorage.removeItem('user');
-          localStorage.removeItem('userType');
-          localStorage.removeItem('chambly_usuario');
-          setUserData(null);
-          setUserType(null);
-          setCurrentScreen('login');
-        }
+    if (!storedUser) {
+      setSessionRestoreComplete(true);
+      return () => {
+        cancelled = true;
       };
-      void restoreSession();
     }
+
+    const restoreSession = async () => {
+      try {
+        const savedUser = JSON.parse(storedUser);
+        const isAdmin = savedUser.rol === 'admin';
+        const account = isAdmin ? savedUser : (await obtenerPerfilesRol()).usuario;
+        const professionalIsApproved =
+          account.profiles?.professional?.estado === 'activo' &&
+          account.profiles.professional.activo;
+        const hasClientProfile = Boolean(account.profiles?.client);
+
+        const mode: UserMode = isAdmin
+          ? 'admin'
+          : storedUserType === 'professional' && professionalIsApproved
+            ? 'professional'
+            : hasClientProfile
+              ? 'client'
+              : professionalIsApproved
+                ? 'professional'
+                : 'client';
+
+        if (!isAdmin && !hasClientProfile && !professionalIsApproved) {
+          throw new Error('La cuenta no tiene un perfil aprobado para iniciar sesión');
+        }
+
+        const activeUser = mode === 'admin' ? account : userDataForMode(account, mode);
+        if (cancelled) return;
+        setUserData(activeUser);
+        setRoleHistory(account.roleHistory || []);
+        setUserType(mode);
+        localStorage.setItem('userType', mode);
+        localStorage.setItem('user', JSON.stringify(activeUser));
+      } catch (error) {
+        console.error('No se pudo restaurar la sesión:', error);
+        if (cancelled) return;
+        localStorage.removeItem('user');
+        localStorage.removeItem('userType');
+        localStorage.removeItem('chambly_usuario');
+        setUserData(null);
+        setUserType(null);
+      } finally {
+        if (!cancelled) setSessionRestoreComplete(true);
+      }
+    };
+    void restoreSession();
+
     return () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!sessionRestoreComplete || !pendingWelcomeLogin) return;
+    setPendingWelcomeLogin(false);
+    if (userData && userType) {
+      setCurrentScreen(userType === 'admin'
+        ? 'admin-dashboard'
+        : userType === 'professional'
+          ? 'professional-dashboard'
+          : 'client-dashboard');
+    } else {
+      setCurrentScreen('login');
+    }
+  }, [sessionRestoreComplete, pendingWelcomeLogin, userData, userType]);
 
   const handleLoginSuccess = (user: any) => {
   setUserData(user);
@@ -744,6 +760,27 @@ export default function App() {
     }
   };
 
+  const handleWelcomeLogin = () => {
+    if (!sessionRestoreComplete) {
+      setPendingWelcomeLogin(true);
+      return;
+    }
+    if (userData && userType) {
+      setCurrentScreen(userType === 'admin'
+        ? 'admin-dashboard'
+        : userType === 'professional'
+          ? 'professional-dashboard'
+          : 'client-dashboard');
+    } else {
+      setCurrentScreen('login');
+    }
+  };
+
+  const handleOpenRegister = (type: 'client' | 'professional' = 'client') => {
+    setRegistrationUserType(type);
+    setCurrentScreen('register');
+  };
+
   const handleRegister = (type: 'client' | 'professional', data: any) => {
     setUserData(data);
     setUserType(type);
@@ -775,7 +812,7 @@ export default function App() {
       localStorage.removeItem('chambly_usuario');
       setUserData(null);
       setUserType(null);
-      setCurrentScreen('login');
+      setCurrentScreen('welcome');
     }
   };
 
@@ -1194,7 +1231,7 @@ export default function App() {
   const selectedChat = chats.find(chat => chat.id === selectedChatId);
 
   // Show chat bubble: on dashboard OR on chat list, but NOT when in a specific chat window or login/register
-  const showChatBubble = (currentScreen !== 'login' && currentScreen !== 'register' && userData) && !showChatWindow;
+  const showChatBubble = (currentScreen !== 'welcome' && currentScreen !== 'login' && currentScreen !== 'register' && userData) && !showChatWindow;
   // Show home icon when in chat list, show message icon when in dashboard
   const showHomeInBubble = showChatList;
 
@@ -1220,15 +1257,23 @@ export default function App() {
 
   return (
     <div className="size-full">
+      {currentScreen === 'welcome' && (
+        <Welcome
+          onLogin={handleWelcomeLogin}
+          onRegister={handleOpenRegister}
+        />
+      )}
+
       {currentScreen === 'login' && (
         <Login
           onLogin={handleLogin}
-          onSwitchToRegister={() => setCurrentScreen('register')}
+          onSwitchToRegister={() => handleOpenRegister()}
         />
       )}
 
       {currentScreen === 'register' && (
         <Register
+          initialUserType={registrationUserType}
           onRegister={handleRegister}
           onSwitchToLogin={() => setCurrentScreen('login')}
         />

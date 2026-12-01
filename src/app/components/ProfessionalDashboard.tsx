@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MapPin, Clock, Menu, Filter, Calendar, X, Banknote, CreditCard } from 'lucide-react';
 import { ImageWithFallback } from './figma/ImageWithFallback';
 import { MenuSidebar } from './MenuSidebar';
+import chamblyLogo from '../../imports/chambly-logo.jpg';
 
 interface ProfessionalDashboardProps {
   userName: string;
@@ -188,7 +189,7 @@ export function ProfessionalDashboard({ userName, userData, userCategories, onLo
       {/* Header */}
       <header className="bg-[#403460] shadow-md">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <h1 className="text-2xl text-white">Chambly</h1>
+          <img src={chamblyLogo} alt="Chambly" className="h-10 w-auto rounded object-contain" />
           <button
             onClick={() => setMenuOpen(true)}
             className="p-2 hover:bg-white/15 rounded-lg transition-colors text-white"

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Users, UserCheck, UserX, Shield, LogOut, Plus, Check, X } from 'lucide-react';
+import chamblyLogo from '../../imports/chambly-logo.jpg';
 
 interface AdminDashboardProps {
     userData: any;
@@ -144,7 +145,10 @@ export function AdminDashboard({ userData, onLogout }: AdminDashboardProps) {
             {/* Header */}
             <header className="bg-zinc-900 border-b border-red-600 px-6 py-4 flex justify-between items-center">
                 <div>
-                    <h1 className="text-2xl font-bold text-red-500">Chambly Admin</h1>
+                    <div className="flex items-center gap-3">
+                        <img src={chamblyLogo} alt="Chambly" className="h-10 w-auto rounded object-contain" />
+                        <h1 className="text-xl font-bold text-red-500">Admin</h1>
+                    </div>
                     <p className="text-sm text-zinc-400">
                         {userData?.nombre} ({userData?.permisos || 'superadmin'})
                     </p>

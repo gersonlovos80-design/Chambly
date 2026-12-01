@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { User, Mail, Lock, Briefcase, Phone, MapPin, Calendar, CreditCard, GraduationCap, Eye, EyeOff } from 'lucide-react';
 import { registrarUsuario } from "../../services/api";
+import chamblyLogo from '../../imports/chambly-logo.jpg';
 interface RegisterProps {
   onRegister: (userType: 'client' | 'professional', userData: any) => void;
   onSwitchToLogin: () => void;
+  initialUserType: 'client' | 'professional';
 }
 
 const departamentos = [
@@ -22,7 +24,7 @@ const paymentMethods = [
   { value: 'tarjeta', label: 'Tarjeta' }
 ];
 
-export function Register({ onRegister, onSwitchToLogin }: RegisterProps) {
+export function Register({ onRegister, onSwitchToLogin, initialUserType }: RegisterProps) {
   const [formData, setFormData] = useState({
     name: '',
     lastName: '',
@@ -34,7 +36,7 @@ export function Register({ onRegister, onSwitchToLogin }: RegisterProps) {
     municipio: '',
     password: '',
     confirmPassword: '',
-    userType: 'client' as 'client' | 'professional',
+    userType: initialUserType,
     dui: '',
     // Professional-specific fields
     yearsExperience: '',
@@ -181,7 +183,7 @@ export function Register({ onRegister, onSwitchToLogin }: RegisterProps) {
     <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-4 py-12">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-2xl">
         <div className="text-center mb-8">
-          <h1 className="text-4xl mb-2 text-[#1D1D1B]">Chambly</h1>
+          <img src={chamblyLogo} alt="Logo de Chambly" className="mx-auto mb-4 w-full max-w-[240px] rounded-lg shadow-sm" />
           <p className="text-[#685AA1]">Crea tu cuenta</p>
         </div>
 

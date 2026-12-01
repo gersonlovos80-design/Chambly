@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react';
 import { loginUsuario } from "../../services/api";
+import chamblyLogo from '../../imports/chambly-logo.jpg';
 interface LoginProps {
   onLogin: (userType: 'client' | 'professional' | 'admin', userData: any) => void;
   onSwitchToRegister: () => void;
@@ -94,7 +95,7 @@ export function Login({ onLogin, onSwitchToRegister }: LoginProps) {
     <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-4xl mb-2 text-[#1D1D1B]">Chambly</h1>
+          <img src={chamblyLogo} alt="Logo de Chambly" className="mx-auto mb-4 w-full max-w-[220px] rounded-lg shadow-sm" />
           <p className="text-[#685AA1]">Conecta con profesionales</p>
         </div>
 
